@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:;">
+<title>Chat</title>
+<link rel="stylesheet" id="hl-dark" href="github-dark.min.css">
+<link rel="stylesheet" id="hl-light" href="github.min.css" disabled>
+<script src="marked.min.js"></script>
+<script src="highlight.min.js"></script>
+<style>
+  :root {
+    --bg: #14171d; --user: #24406b; --user-border: #4b72b0; --assistant: #1f242d; --assistant-border: #4a5468;
+    --text: #eef0f4; --muted: #a9b1c0; --border: #3e4757; --accent: #6eacff;
+    --code-bg: #0b0e13; --inline-code: #2d3442; --thinking: #1a1e26;
+    --ok: #3ccf7e; --warn: #f0b429; --err: #ff7070; --badge-bg: #23452f; --badge-fg: #b9f5c6;
+    --toast-bg: #2c4a80;
+  }
+  body.light {
+    --bg: #ffffff; --user: #e3edfc; --user-border: #8fb1e6; --assistant: #f5f7fa; --assistant-border: #a9b3c3;
+    --text: #181c24; --muted: #525c6e; --border: #c2cad8; --accent: #195fd2;
+    --code-bg: #f3f5f8; --inline-code: #e6eaf0; --thinking: #eef1f5;
+    --ok: #1c8a4c; --warn: #a86a00; --err: #c62828; --badge-bg: #d6f2df; --badge-fg: #17572f;
+    --toast-bg: #1f6feb;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.55 "Segoe UI", system-ui, sans-serif; }
+  #log { padding: 12px 12px 40px; }
+  .empty { color: var(--muted); text-align: center; margin-top: 40%; font-size: 13px; }
+  .msg { margin: 0 0 14px; border-radius: 10px; padding: 8px 12px; border: 1px solid var(--border);
+    overflow-wrap: anywhere; }
+  .msg.user { background: var(--user); border-color: var(--user-border); margin-left: 18%; white-space: pre-wrap; }
+  .msg.assistant { background: var(--assistant); border-color: var(--assistant-border); }
+  .msg .hdr .retry { color: var(--warn); font-weight: 600; }
+  .msg .hdr { display: flex; gap: 8px; align-items: center; font-size: 11.5px; color: var(--muted);
+    border-bottom: 1px solid var(--border); padding-bottom: 4px; margin-bottom: 6px; flex-wrap: wrap; }
+  .msg .hdr .model { color: var(--accent); font-weight: 600; }
+  .msg .hdr .status { margin-left: auto; }
+  .status.streaming::after { content: "● streaming"; color: var(--warn); }
+  .status.completed::after { content: "✓ completed"; color: var(--ok); }
+  .status.stopped::after { content: "■ stopped"; color: var(--warn); }
+  .status.error::after { content: "✕ error"; color: var(--err); }
+  .msg .metrics { font-size: 11px; color: var(--muted); margin-top: 6px; border-top: 1px dashed var(--border); padding-top: 4px; }
+  .msg .badges span { display: inline-block; font-size: 11px; background: var(--badge-bg); color: var(--badge-fg);
+    border-radius: 8px; padding: 0 6px; margin: 4px 4px 0 0; }
+  .msg .error { color: var(--err); font-size: 12.5px; margin-top: 6px; white-space: pre-wrap; }
+  .msg.discarded .content { opacity: .55; }
+  details.thinking { background: var(--thinking); border: 1px solid var(--border); border-radius: 8px;
+    padding: 4px 8px; margin-bottom: 8px; font-size: 12.5px; color: var(--muted); }
+  details.thinking summary { cursor: pointer; user-select: none; }
+  details.thinking .reasoning { white-space: pre-wrap; max-height: 260px; overflow: auto; margin-top: 4px; }
+  .content p { margin: 0 0 8px; }
+  .content h1, .content h2, .content h3 { margin: 10px 0 6px; line-height: 1.25; }
+  .content h1 { font-size: 1.3em; } .content h2 { font-size: 1.18em; } .content h3 { font-size: 1.07em; }
+  .content ul, .content ol { margin: 0 0 8px; padding-left: 22px; }
+  .content a { color: var(--accent); }
+  .content code { background: var(--inline-code); padding: 1px 4px; border-radius: 4px; font: 12.5px Consolas, "Cascadia Mono", monospace; }
+  .content pre { position: relative; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 0; margin: 0 0 8px; overflow: auto; }
+  .content pre code, .content pre code.hljs { display: block; padding: 10px 12px; background: none; }
+  .content pre .copy { position: absolute; top: 4px; right: 6px; font-size: 11px; background: var(--inline-code); color: var(--text);
+    border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; cursor: pointer; opacity: .7; }
+  .content pre .copy:hover { opacity: 1; }
+  .content table { border-collapse: collapse; margin: 0 0 8px; }
+  .content th, .content td { border: 1px solid var(--border); padding: 3px 8px; }
+  .content blockquote { margin: 0 0 8px; padding-left: 10px; border-left: 3px solid var(--border); color: var(--muted); }
+  .cursor::after { content: "▍"; animation: blink 1s steps(1) infinite; color: var(--accent); }
+  @keyframes blink { 50% { opacity: 0; } }
+  #toast { position: fixed; left: 50%; top: 10px; transform: translate(-50%, -150%); transition: transform .25s;
+    background: var(--toast-bg); color: #fff; padding: 6px 14px; border-radius: 16px; font-size: 12.5px; z-index: 10;
+    box-shadow: 0 4px 14px rgba(0,0,0,.4); max-width: 90%; text-align: center; }
+  #toast.show { transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<div id="toast"></div>
+<div id="log"><div class="empty" id="empty">Send a prompt to start the comparison.</div></div>
+
+<script>
+(() => {
+  'use strict';
+  const log = document.getElementById('log');
+  const toastEl = document.getElementById('toast');
+
+  /** turnId -> { el, contentEl, reasoningEl, detailsEl, content, reasoning, dirty, done } */
+  const turns = new Map();
+  let frameScheduled = false;
+
+  // ---------- safety: escape any raw HTML in model output ----------
+  const escapeHtml = (s) => String(s ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+  marked.use({
+    gfm: true,
+    breaks: false,
+    renderer: {
+      // Raw HTML blocks/inline tags are rendered as text, never as markup.
+      html(token) { return escapeHtml(typeof token === 'string' ? token : (token && token.text) || ''); }
+    }
+  });
+
+  function renderMarkdown(src) {
+    try { return marked.parse(src); }
+    catch (e) { return '<pre>' + escapeHtml(src) + '</pre>'; }
+  }
+
+  function decorateCode(root) {
+    root.querySelectorAll('pre code').forEach((code) => {
+      if (!code.dataset.hl) {
+        try { hljs.highlightElement(code); } catch (_) {}
+        code.dataset.hl = '1';
+      }
+      const pre = code.parentElement;
+      if (!pre.querySelector('.copy')) {
+        const btn = document.createElement('button');
+        btn.className = 'copy'; btn.textContent = 'Copy';
+        btn.onclick = () => {
+          navigator.clipboard.writeText(code.innerText).then(() => {
+            btn.textContent = 'Copied'; setTimeout(() => btn.textContent = 'Copy', 1200);
+          });
+        };
+        pre.appendChild(btn);
+      }
+    });
+  }
+
+  // ---------- auto-scroll only if the user is already near the bottom ----------
+  const nearBottom = () => window.innerHeight + window.scrollY >= document.body.scrollHeight - 80;
+  const scrollToBottom = () => window.scrollTo(0, document.body.scrollHeight);
+
+  function scheduleRender() {
+    if (frameScheduled) return;
+    frameScheduled = true;
+    requestAnimationFrame(() => {
+      frameScheduled = false;
+      const stick = nearBottom();
+      for (const t of turns.values()) {
+        if (!t.dirty) continue;
+        t.dirty = false;
+        if (t.reasoning) {
+          t.detailsEl.hidden = false;
+          t.reasoningEl.textContent = t.reasoning;   // textContent => safe
+        }
+        t.contentEl.innerHTML = renderMarkdown(t.content);
+        t.contentEl.classList.toggle('cursor', !t.done);
+        decorateCode(t.contentEl);
+      }
+      if (stick) scrollToBottom();
+    });
+  }
+
+  function removeEmpty() { const e = document.getElementById('empty'); if (e) e.remove(); }
+
+  // ---------- message handlers ----------
+  function onUserTurn(m) {
+    removeEmpty();
+    const div = document.createElement('div');
+    div.className = 'msg user';
+    div.textContent = m.text;                         // never innerHTML for user text
+    log.appendChild(div);
+    scrollToBottom();
+  }
+
+  function onAssistantStart(m) {
+    removeEmpty();
+    const el = document.createElement('div');
+    el.className = 'msg assistant';
+    el.innerHTML =
+      '<div class="hdr"><span class="model"></span><span class="lat"></span><span class="status streaming"></span></div>' +
+      '<details class="thinking" hidden><summary>Thinking...</summary><div class="reasoning"></div></details>' +
+      '<div class="content cursor"></div>' +
+      '<div class="error" hidden></div>' +
+      '<div class="badges"></div>' +
+      '<div class="metrics" hidden></div>';
+    el.querySelector('.model').textContent = m.model || '';
+    if (m.retry) {
+      const r = document.createElement('span');
+      r.className = 'retry'; r.textContent = '↻ retry';
+      el.querySelector('.hdr').insertBefore(r, el.querySelector('.lat'));
+    }
+    log.appendChild(el);
+    turns.set(m.turnId, {
+      el,
+      contentEl: el.querySelector('.content'),
+      reasoningEl: el.querySelector('.reasoning'),
+      detailsEl: el.querySelector('details.thinking'),
+      content: '', reasoning: '', dirty: false, done: false
+    });
+    scrollToBottom();
+  }
+
+  function onDelta(m) {
+    const t = turns.get(m.turnId);
+    if (!t || t.done) return;                         // late packet after end/clear => ignore
+    if (m.content) t.content += m.content;
+    if (m.reasoning) t.reasoning += m.reasoning;
+    t.dirty = true;
+    scheduleRender();
+  }
+
+  function fmtMs(ms) { return ms == null ? 'N/A' : (ms >= 1000 ? (ms / 1000).toFixed(2) + ' s' : ms + ' ms'); }
+
+  function onAssistantEnd(m) {
+    const t = turns.get(m.turnId);
+    if (!t) return;
+    t.done = true; t.dirty = true;
+    if (m.model) t.el.querySelector('.model').textContent = m.model;   // resolved model (auto-router)
+    const status = m.status || 'completed';
+    const st = t.el.querySelector('.status');
+    st.className = 'status ' + status;
+    if (status !== 'completed') t.el.classList.add('discarded');
+    if (m.error) {
+      const e = t.el.querySelector('.error');
+      e.hidden = false; e.textContent = m.error;
+    }
+    const x = m.metrics;
+    if (x) {
+      t.el.querySelector('.lat').textContent = 'TTFT ' + fmtMs(x.ttftMs) + ' · total ' + fmtMs(x.totalMs);
+      const met = t.el.querySelector('.metrics');
+      met.hidden = false;
+      met.textContent =
+        (x.completionTokens != null ? x.completionTokens + (x.tokensEstimated ? ' tok (est.)' : ' tok') + ' · ' : '') +
+        (x.tokensPerSec != null ? x.tokensPerSec + ' tok/s · ' : '') +
+        x.words + ' words · ' + x.chars + ' chars';
+    }
+    if (!t.content && status !== 'completed') t.contentEl.innerHTML = '<em style="color:var(--muted)">(no content)</em>';
+    scheduleRender();
+  }
+
+  function onBadges(m) {
+    const t = turns.get(m.turnId);
+    if (!t) return;
+    const b = t.el.querySelector('.badges');
+    b.innerHTML = '';
+    (m.badges || []).forEach(s => { const sp = document.createElement('span'); sp.textContent = s; b.appendChild(sp); });
+  }
+
+  function onClear() {
+    turns.clear();
+    log.innerHTML = '<div class="empty" id="empty">Chat cleared. Send a prompt to start.</div>';
+  }
+
+  let toastTimer = 0;
+  function onToast(m) {
+    toastEl.textContent = m.text;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3000);
+  }
+
+  function onTheme(m) {
+    const light = m.mode === 'light';
+    document.body.classList.toggle('light', light);
+    document.getElementById('hl-dark').disabled = light;
+    document.getElementById('hl-light').disabled = !light;
+  }
+
+  const handlers = {
+    user_turn: onUserTurn, assistant_start: onAssistantStart, delta: onDelta,
+    assistant_end: onAssistantEnd, clear: onClear, toast: onToast, badges: onBadges, theme: onTheme
+  };
+
+  if (window.chrome && window.chrome.webview) {
+    window.chrome.webview.addEventListener('message', (ev) => {
+      const m = ev.data;
+      const h = m && handlers[m.type];
+      if (h) { try { h(m); } catch (e) { console.error(e); } }
+    });
+
+    // Open links in the user's default browser instead of navigating the pane
+    document.addEventListener('click', (ev) => {
+      const a = ev.target.closest && ev.target.closest('a[href]');
+      if (!a) return;
+      ev.preventDefault();
+      window.chrome.webview.postMessage({ type: 'open_link', url: a.href });
+    });
+
+    window.chrome.webview.postMessage({ type: 'ready' });
+  }
+})();
+</script>
+</body>
+</html>
