@@ -1,7 +1,39 @@
+# Build output
 bin/
 obj/
+[Dd]ebug/
+[Rr]elease/
+publish/
+*.exe
+*.pdb
+
+# Visual Studio / Rider / VS Code
 .vs/
+.idea/
+.vscode/
 *.user
 *.suo
+*.userosscache
+*.sln.docstates
+
+# NuGet
+*.nupkg
+packages/
+
+# Local settings & secrets (the app stores its API key in %LOCALAPPDATA%, never here)
+user.config
+*.env
+.env*
+appsettings.*.local.json
+secrets.json
+
+# Exported chat reports
+*.export.md
+
+# Personal working notes
 PROGRESS.md
-README.md
+
+# OS junk
+Thumbs.db
+Desktop.ini
+.DS_Store
